@@ -1,109 +1,102 @@
-Overview
---------
+# Event Booking App
 
-**Project Title**: Event Booking App
+A full-stack event booking app with a React/Vite frontend, an Express API, and MongoDB persistence. Visitors can browse events, filter by category, view event details, register for open seats, and look up registrations by email.
 
-**Project Description**:\
-A web application that allows users to view events, register for them, and store data dynamically in a database. The app ensures user-friendly navigation, form validation, and responsive design with Bootstrap CSS.
+## Project Structure
 
-**Project Goals**:
+- `event-booking-frontend/` - React 18, Vite, Vitest, Axios, and custom responsive CSS.
+- `event-booking-backend/` - Express, Mongoose models, registration routes, and a seed script.
 
-1.  Dynamically generate pages to display event lists and details.
-2.  Allow users to register for events.
-3.  Validate user input and handle errors effectively.
-4.  Integrate a database to store event and registration data.
+## Requirements
 
-* * * * *
+- Node.js 20+
+- npm 10+
+- MongoDB 6+ running locally or a MongoDB Atlas connection string
 
-Instructions for Build and Use
-------------------------------
+## Environment
 
-### Steps to Build and Run the Software:
+Create `event-booking-backend/.env`:
 
-1.  Clone the repository:
+```bash
+MONGODB_URI=mongodb://127.0.0.1:27017/event-booking
+CLIENT_ORIGIN=http://localhost:5173
+PORT=5000
+```
 
-    ```
-    git clone https://github.com/your-repo-name.git
-    cd event-booking-app
+Create `event-booking-frontend/.env` if your API is not on port `5000`:
 
-    ```
+```bash
+VITE_API_URL=http://localhost:5000
+```
 
-2.  Install backend dependencies:
+## Install
 
-    ```
-    cd backend
-    npm install
+```bash
+cd event-booking-backend
+npm install
 
-    ```
+cd ../event-booking-frontend
+npm install
+```
 
-3.  Install frontend dependencies:
+## Run Locally
 
-    ```
-    cd ../frontend
-    npm install
+Start MongoDB, then seed sample events:
 
-    ```
+```bash
+cd event-booking-backend
+npm run seed
+```
 
-4.  Start the backend server:
+Start the API:
 
-    ```
-    cd ../backend
-    node server.js
+```bash
+npm run dev
+```
 
-    ```
+Start the frontend in another terminal:
 
-5.  Start the frontend app:
+```bash
+cd event-booking-frontend
+npm run dev
+```
 
-    ```
-    cd ../frontend
-    npm start
+Open `http://localhost:5173`.
 
-    ```
+## Checks
 
-6.  Open the app in your browser at `http://localhost:3000`.
+Backend syntax check:
 
-* * * * *
+```bash
+cd event-booking-backend
+npm test
+```
 
-### Instructions for Using the Software:
+Frontend tests and production build:
 
-1.  Open the app in your browser.
-2.  Browse the list of events.
-3.  Click "View Details" on an event to see its details.
-4.  Fill out the registration form and submit it.
-5.  Receive a confirmation message upon successful registration.
+```bash
+cd event-booking-frontend
+npm test
+npm run build
+```
 
-* * * * *
+Dependency audit:
 
-Development Environment
------------------------
+```bash
+npm audit
+```
 
-To recreate the development environment, you need the following software and libraries:
+## API Endpoints
 
--   **Node.js**: v16.0+
--   **React.js**: v18.0+
--   **MongoDB**: v5.0+
--   **Bootstrap CSS**: v5.2+
--   **Axios**: v1.2+
+- `GET /health` - API and database health.
+- `GET /events` - events sorted by date with registration counts.
+- `GET /events/:id` - one event with registration count.
+- `POST /events/:id/register` - register a name and email for an event.
+- `GET /registrations?email=name@example.com` - registrations for an email.
 
-* * * * *
+## Recent Updates
 
-Useful Websites to Learn More
------------------------------
-
-I found these websites useful during development:
-
--   [React Documentation](https://react.dev/reference/react)
--   [Node.js Documentation](https://nodejs.org/en/docs/)
--   [MongoDB Documentation](https://www.mongodb.com/docs/)
--   [Bootstrap CSS](https://getbootstrap.com/docs/5.3/getting-started/introduction/)
-
-* * * * *
-
-Future Work
------------
-
-The following items I plan to fix, improve, and/or add to this project in the future:
-
--   [ ]  Add admin functionality to manage events (create, update, delete).
--   [ ]  Implement user login and event history page.
--   [ ]  Enhance design with custom CSS and better visuals.
+- Migrated the frontend from Create React App to Vite.
+- Added a responsive event browsing interface with search, category tabs, event imagery, capacity indicators, and registration lookup.
+- Cleaned up duplicate backend routes and added registration validation, duplicate prevention, capacity checks, and normalized email storage.
+- Added seed data and current npm scripts for development, tests, and production builds.
