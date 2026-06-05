@@ -1,16 +1,32 @@
 const express = require('express');
 const cors = require('cors');
+const fs = require('fs');
+const path = require('path');
 require('dotenv').config();
 const mongoose = require('mongoose');
 const Event = require('./models/Event');
 const Registration = require('./models/Registration');
 
 const app = express();
+const apiRouter = express.Router();
 const PORT = process.env.PORT || 5000;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/event-booking';
-const allowedOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+const frontendDistPath = process.env.FRONTEND_DIST_DIR
+    || path.resolve(__dirname, '..', 'event-booking-frontend', 'dist');
+const allowedOrigins = (process.env.CLIENT_ORIGIN || 'http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean);
 
-app.use(cors({ origin: allowedOrigin }));
+app.use(cors({
+    origin(origin, callback) {
+        if (!origin || allowedOrigins.includes('*') || allowedOrigins.includes(origin)) {
+            return callback(null, true);
+        }
+
+        return callback(new Error('Not allowed by CORS'));
+    },
+}));
 app.use(express.json());
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -37,14 +53,17 @@ const withRegistrationCounts = async (events) => {
     }));
 };
 
-app.get('/health', (req, res) => {
+const healthCheck = (req, res) => {
     res.json({
         status: 'ok',
         database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     });
-});
+};
 
-app.get('/events', async (req, res) => {
+app.get('/health', healthCheck);
+apiRouter.get('/health', healthCheck);
+
+apiRouter.get('/events', async (req, res) => {
     try {
         const events = await Event.find({}).sort({ date: 1, name: 1 });
         res.json(await withRegistrationCounts(events));
@@ -54,7 +73,7 @@ app.get('/events', async (req, res) => {
     }
 });
 
-app.get('/events/:id', async (req, res) => {
+apiRouter.get('/events/:id', async (req, res) => {
     try {
         const event = await Event.findById(req.params.id);
 
@@ -70,7 +89,7 @@ app.get('/events/:id', async (req, res) => {
     }
 });
 
-app.get('/registrations', async (req, res) => {
+apiRouter.get('/registrations', async (req, res) => {
     const email = req.query.email?.trim().toLowerCase();
     const query = email ? { email } : {};
 
@@ -92,7 +111,7 @@ app.get('/registrations', async (req, res) => {
     }
 });
 
-app.post('/events/:id/register', async (req, res) => {
+apiRouter.post('/events/:id/register', async (req, res) => {
     const name = req.body.name?.trim();
     const email = req.body.email?.trim().toLowerCase();
 
@@ -131,6 +150,23 @@ app.post('/events/:id/register', async (req, res) => {
         res.status(500).json({ error: 'Error registering for event.' });
     }
 });
+
+app.use('/api', apiRouter);
+
+if (fs.existsSync(path.join(frontendDistPath, 'index.html'))) {
+    app.use(express.static(frontendDistPath));
+    app.get('*', (req, res) => {
+        res.sendFile(path.join(frontendDistPath, 'index.html'));
+    });
+} else {
+    app.get('/', (req, res) => {
+        res.json({
+            message: 'Event Booking API',
+            health: '/health',
+            api: '/api',
+        });
+    });
+}
 
 mongoose.connect(MONGODB_URI)
     .then(() => {
