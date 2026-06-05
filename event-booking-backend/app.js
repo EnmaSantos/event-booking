@@ -1,131 +1,145 @@
 const express = require('express');
-const bodyParser = require('body-parser');
 const cors = require('cors');
-
 require('dotenv').config();
 const mongoose = require('mongoose');
-const app = express();
-
-// Middleware
-app.use(cors());
-app.use(bodyParser.json());
-
-
-
-// MongoDB connection
-mongoose.connect(process.env.MONGODB_URI, {
-    useNewUrlParser: true,
-    useUnifiedTopology: true,
-})
-    .then(() => console.log('Connected to MongoDB'))
-    .catch(err => console.error('Error connecting to MongoDB:', err));
-
-// Get all events
 const Event = require('./models/Event');
+const Registration = require('./models/Registration');
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/event-booking';
+const allowedOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
+
+app.use(cors({ origin: allowedOrigin }));
+app.use(express.json());
+
+const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+
+const withRegistrationCounts = async (events) => {
+    const eventIds = events.map((event) => event._id);
+
+    if (eventIds.length === 0) {
+        return [];
+    }
+
+    const counts = await Registration.aggregate([
+        { $match: { eventId: { $in: eventIds } } },
+        { $group: { _id: '$eventId', count: { $sum: 1 } } },
+    ]);
+
+    const countByEventId = new Map(
+        counts.map((item) => [item._id.toString(), item.count]),
+    );
+
+    return events.map((event) => ({
+        ...event.toObject(),
+        registrationCount: countByEventId.get(event._id.toString()) || 0,
+    }));
+};
+
+app.get('/health', (req, res) => {
+    res.json({
+        status: 'ok',
+        database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
+    });
+});
 
 app.get('/events', async (req, res) => {
-    console.log('Received GET /events'); // Log when the route is hit
     try {
-        const events = await Event.find({}); // Fetch events from MongoDB
-        console.log('Fetched events:', events); // Log fetched events
-        res.json(events); // Respond with events
+        const events = await Event.find({}).sort({ date: 1, name: 1 });
+        res.json(await withRegistrationCounts(events));
     } catch (error) {
         console.error('Error fetching events:', error);
-        res.status(500).json({ error: 'Error fetching events' });
+        res.status(500).json({ error: 'Error fetching events.' });
     }
 });
 
-// Get event by ID
 app.get('/events/:id', async (req, res) => {
     try {
         const event = await Event.findById(req.params.id);
-        if (!event) {
-            return res.status(404).json({ error: 'Event not found' });
-        }
-        res.json(event);
-    } catch (error) {
-        console.error('Error fetching event:', error);
-        res.status(500).json({ error: 'Error fetching event' });
-    }
-});
 
-// Fetch all registrations
-app.get('/registrations', async (req, res) => {
-    try {
-        const registrations = await Registration.find();
-        res.json(registrations);
-    } catch (error) {
-        console.error('Error fetching registrations:', error);
-        res.status(500).json({ error: 'Error fetching registrations' });
-    }
-});
-
-// Get all registrations for a user
-const Registration = require('./models/Registration');
-
-app.get('/registrations', async (req, res) => {
-    const email = req.query.email; // Extract email from query parameters
-
-    if (!email) {
-        return res.status(400).json({ error: 'Email is required.' }); // Return error if no email provided
-    }
-
-    try {
-        // Find registrations associated with the email
-        const registrations = await Registration.find({ email }).populate('eventId');
-        
-        // Handle case where no registrations are found
-        if (registrations.length === 0) {
-            return res.status(404).json({ message: 'No registrations found.' });
-        }
-
-        // Format the response to include detailed event information
-        const detailedRegistrations = registrations.map(reg => ({
-            event: reg.eventId, // Populated event details
-            name: reg.name,     // Name of the registrant
-        }));
-
-        res.json(detailedRegistrations); // Send response
-    } catch (error) {
-        console.error('Error fetching registrations:', error);
-        res.status(500).json({ error: 'Error fetching registrations' });
-    }
-});
-
-
-// Handle registration for an event
-
-
-app.post('/events/:id/register', async (req, res) => {
-    const { name, email } = req.body;
-
-    if (!name || !email) {
-        return res.status(400).json({ error: 'Name and email are required.' });
-    }
-
-    try {
-        const event = await Event.findById(req.params.id);
         if (!event) {
             return res.status(404).json({ error: 'Event not found.' });
         }
 
-        const registration = new Registration({
+        const [eventWithCount] = await withRegistrationCounts([event]);
+        res.json(eventWithCount);
+    } catch (error) {
+        console.error('Error fetching event:', error);
+        res.status(500).json({ error: 'Error fetching event.' });
+    }
+});
+
+app.get('/registrations', async (req, res) => {
+    const email = req.query.email?.trim().toLowerCase();
+    const query = email ? { email } : {};
+
+    try {
+        const registrations = await Registration.find(query)
+            .populate('eventId')
+            .sort({ createdAt: -1 });
+
+        res.json(registrations.map((registration) => ({
+            id: registration._id,
+            event: registration.eventId,
+            name: registration.name,
+            email: registration.email,
+            registeredAt: registration.createdAt,
+        })));
+    } catch (error) {
+        console.error('Error fetching registrations:', error);
+        res.status(500).json({ error: 'Error fetching registrations.' });
+    }
+});
+
+app.post('/events/:id/register', async (req, res) => {
+    const name = req.body.name?.trim();
+    const email = req.body.email?.trim().toLowerCase();
+
+    if (!name || !email || !isValidEmail(email)) {
+        return res.status(400).json({ error: 'Enter a valid name and email address.' });
+    }
+
+    try {
+        const event = await Event.findById(req.params.id);
+
+        if (!event) {
+            return res.status(404).json({ error: 'Event not found.' });
+        }
+
+        const registrationCount = await Registration.countDocuments({ eventId: event._id });
+
+        if (registrationCount >= event.capacity) {
+            return res.status(409).json({ error: 'This event is full.' });
+        }
+
+        const existingRegistration = await Registration.findOne({ eventId: event._id, email });
+
+        if (existingRegistration) {
+            return res.status(409).json({ error: 'This email is already registered for the event.' });
+        }
+
+        await Registration.create({
             eventId: event._id,
             name,
             email,
         });
 
-        await registration.save();
-        res.status(201).json({ message: 'Registration successful!' });
+        res.status(201).json({ message: 'Registration confirmed.' });
     } catch (error) {
         console.error('Error registering for event:', error);
-        res.status(500).json({ error: 'Error registering for event' });
+        res.status(500).json({ error: 'Error registering for event.' });
     }
 });
 
-
-// Start the server
-const PORT = 5000;
-app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
-});
+mongoose.connect(MONGODB_URI)
+    .then(() => {
+        console.log('Connected to MongoDB');
+        app.listen(PORT, () => {
+            console.log(`Server running on http://localhost:${PORT}`);
+        });
+    })
+    .catch((error) => {
+        console.error('Error connecting to MongoDB:', error);
+        process.exit(1);
+    });
