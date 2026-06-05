@@ -1,0 +1,11 @@
+{
+  "name": "event-booking",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "npm --prefix event-booking-frontend run build",
+    "install:all": "npm --prefix event-booking-backend install && npm --prefix event-booking-frontend install",
+    "start": "npm --prefix event-booking-backend start",
+    "test": "npm --prefix event-booking-backend test && npm --prefix event-booking-frontend test && npm --prefix event-booking-frontend run build"
+  }
+}
